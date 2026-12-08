@@ -17,8 +17,6 @@ import ifcopenshell.validate
 import numpy as np
 from ifcopenshell.util.shape_builder import ShapeBuilder
 
-from . import bridge_catalog
-from . import objektkatalog
 
 ASSETS = {"building": "IfcBuilding", "bridge": "IfcBridge", "road": "IfcRoad",
           "railway": "IfcRailway", "facility": "IfcFacility", "site": None}
@@ -30,8 +28,7 @@ CLASSES = {
     "footing": "IfcFooting", "pile": "IfcPile", "railing": "IfcRailing",
     "stair": "IfcStair", "ramp": "IfcRamp", "covering": "IfcCovering",
     "door": "IfcDoor", "window": "IfcWindow", "space": "IfcSpace",
-    "terrain": "IfcGeographicElement", "bearing": "IfcBearing",
-    "pavement": "IfcPavement", "kerb": "IfcKerb", "earthworks": "IfcEarthworksFill",
+    "terrain": "IfcGeographicElement",
 }
 QUANTITIES = {
     "IfcWall": "Qto_WallBaseQuantities", "IfcSlab": "Qto_SlabBaseQuantities",
@@ -63,9 +60,6 @@ def product_class(element, schema):
         return ifc_class
     semantic = str(element.get("semantic", element["kind"])).lower()
     candidate = CLASSES.get(semantic) or next((name for name in CLASSES.values() if name.lower()==semantic),None)
-    if not candidate:
-        catalog = bridge_catalog.ifc_for_semantic(semantic, schema)
-        candidate = catalog[0] if catalog else None
     return candidate if candidate and declaration(schema, candidate) else "IfcBuildingElementProxy"
 
 
@@ -125,57 +119,6 @@ def placement(element):
     return matrix
 
 
-def latest_design(state):
-    """Most recent measured axis with design-element parameters (fit_alignment_elements, section_stack)."""
-    for item in reversed(state.get("alignments") or []):
-        if item.get("design") and item["design"].get("horizontal"):
-            return item
-    return None
-
-
-def add_alignment(model, state, facility, api):
-    """IfcAlignment (IFC4X3) from the latest fitted design elements of the measured axis.
-
-    Horizontal LINE/CIRCULARARC/CLOTHOID and vertical CONSTANTGRADIENT/PARABOLICARC segments with
-    the geometric representation (IfcCompositeCurve, IfcGradientCurve) built by IfcOpenShell. The
-    alignment is aggregated to the project and referenced in the facility. IFC4 has no IfcAlignment
-    layouts: nothing is written there.
-    """
-    item = latest_design(state)
-    if item is None or not model.schema.startswith("IFC4X3"):
-        return None
-    import ifcopenshell.api.alignment as alignment_api
-    design = item["design"]
-    entity = alignment_api.create(model, design.get("name", "Measured alignment"), include_vertical=bool(design.get("vertical")),
-                                  start_station=0.0)
-    entity.GlobalId = global_id(state, "alignment:" + item["id"])
-    entity.Description = "Measured from the scan (" + item["source"] + "), alignment elements with continuous tangent"
-    horizontal = alignment_api.get_horizontal_layout(entity)
-    for seg in design["horizontal"]:
-        parameters = model.createIfcAlignmentHorizontalSegment(
-            StartTag=None, EndTag=None, StartPoint=model.createIfcCartesianPoint(tuple(float(v) for v in seg["start_point"])),
-            StartDirection=float(seg["start_direction_rad"]), StartRadiusOfCurvature=float(seg["start_radius_m"]),
-            EndRadiusOfCurvature=float(seg["end_radius_m"]), SegmentLength=float(seg["length_m"]),
-            GravityCenterLineHeight=None, PredefinedType=seg["type"])
-        alignment_api.create_layout_segment(model, horizontal, parameters)
-    if design.get("vertical"):
-        vertical = alignment_api.get_vertical_layout(entity)
-        for seg in design["vertical"]:
-            parameters = model.createIfcAlignmentVerticalSegment(
-                StartTag=None, EndTag=None, StartDistAlong=float(seg["start_dist_along_m"]),
-                HorizontalLength=float(seg["horizontal_length_m"]), StartHeight=float(seg["start_height_m"]),
-                StartGradient=float(seg["start_gradient"]), EndGradient=float(seg["end_gradient"]),
-                RadiusOfCurvature=None if seg.get("radius_m") is None else float(seg["radius_m"]),
-                PredefinedType=seg["type"])
-            alignment_api.create_layout_segment(model, vertical, parameters)
-    if facility is not None and not facility.is_a("IfcSite"):
-        api("spatial.reference_structure", products=[entity], relating_structure=facility)
-    pset = api("pset.add_pset", product=entity, name="ScanBIM_MeasuredAlignment")
-    api("pset.edit_pset", pset=pset, properties={"Source": item["source"], "AlignmentId": item["id"],
-                                                "Status": "measured_design_elements"})
-    return entity
-
-
 def build_ifc(state):
     schema = model_schema(state)
     model = ifcopenshell.file(schema=schema)
@@ -209,7 +152,6 @@ def build_ifc(state):
     if ASSETS[asset]:
         facility = root(ASSETS[asset], "facility", config.get("asset_name", state["name"]), config.get("asset_type"))
         api("aggregate.assign_object", products=[facility], relating_object=site)
-    add_alignment(model, state, facility, api)
     containers = {}
     if asset == "building":
         for level in config.get("levels", [{"id": "default", "name": "Reconstructed level", "elevation": 0.0}]):
@@ -343,10 +285,6 @@ def build_ifc(state):
         ifc_class = product_class(element, schema)
         predefined = meta.get("predefined_type") or ("TERRAIN" if ifc_class == "IfcGeographicElement"
                                                      and element.get("semantic") == "terrain" else None)
-        if not predefined and not meta.get("class"):
-            catalog = bridge_catalog.ifc_for_semantic(element.get("semantic"), schema)
-            if catalog and catalog[0] == ifc_class:
-                predefined = catalog[1]
         product = root(ifc_class, "element:" + key, element["name"], predefined)
         products[key] = product
         default_container = next(iter(containers.values()),facility)
@@ -449,30 +387,6 @@ def build_ifc(state):
                 "Representation":p["representation"],"Path":json.dumps(p["path"]) if p.get("path") else None,
                 "MaxOffsetFromChord_m":p.get("max_offset_from_chord_m"),
             })
-        if element.get("parameters",{}).get("representation") == "equipment_assembly":
-            p=element["parameters"]
-            counts={}
-            for part in p.get("parts",[]):
-                counts[part["rolle"]]=counts.get(part["rolle"],0)+1
-            set_pset(product,"ScanBIM_Equipment",{
-                "Klasse":p.get("klasse"),"Lane":p.get("lane"),"Hoehe_m":p.get("hoehe_m"),
-                "Pfostenabstand_m":p.get("pfostenabstand_m"),"PfostenAnzahl":len(p.get("pfosten_stationen_m") or []),
-                "PfostenStationen_m":json.dumps(p.get("pfosten_stationen_m") or []),
-                "Verankerungen_xyz":json.dumps(p.get("verankerungen_xyz") or []),
-                "Befestigung":json.dumps(p.get("befestigung") or {},ensure_ascii=False),
-                "Fuellung":json.dumps(p.get("fuellung"),ensure_ascii=False) if p.get("fuellung") else None,
-                "Teile":json.dumps(counts,ensure_ascii=False),
-            })
-        ids = objektkatalog.for_element(element, bridge=config.get("asset") == "bridge")
-        if ids:
-            # Objektkatalog Ingenieurbau (D-OK): designation and building material; text without a value: "undefiniert".
-            # Designation values and the 'undefiniert' placeholder follow the (German) catalogue; the remark is free text.
-            set_pset(product, "Pset_Objektinformation", {
-                "_IDEbene1": ids[0], "_IDEbene2": ids[1], "_IDEbene3": ids[2],
-                "_Bemerkung": "Reconstructed from point cloud (ScanBIM); geometry status "
-                              + str(element.get("parameter_status", {}).get("geometry", "undefiniert"))})
-            material = element.get("material") or {}
-            set_pset(product, "Pset_Baustoff", {"_Baustoff": material.get("label") or meta.get("material") or "undefiniert"})
         if element.get("material"):
             set_pset(product, "ScanBIM_MaterialHypothesis", {
                 "Hypothesis": json.dumps(element["material"], ensure_ascii=False), "Status": "Unconfirmed"})

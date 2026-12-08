@@ -24,11 +24,7 @@ def update_feedback(scene, tool, result, previous_revision):
     if free:
         regular=sum(1 for e in scene.state['elements'] if e.get('parameters',{}).get('representation') in ('regular_profile_extrusion','regular_profile_sweep'))
         feedback['bim_conversion']={'free_mesh_parts':free[:20],'free_mesh_count':len(free),'regular_profile_parts':regular,
-            'note':'Free meshes are an intermediate state. Measure the axis/gradient (derive_alignment), overlay the superstructure in many thin slices along this axis with section_stack (edge lines, consensus profile), determine the axis as alignment elements (fit_alignment_elements with edge lines parallel to the axis; freely smoothed axes have kinks), derive the regular cross-section, '
-                   'split it into recognisable components (deck slab, cantilevers, edge caps, girders, surfacing, railings ...) and '
-                   'build them with build_profile_part as detailed regular IFC solids; detect deck equipment (all railings, guardrails, fences) with '
-                   'detect_deck_equipment and build each object with build_deck_equipment; otherwise '
-                   'build detailed regular IFC solids with build_profile_part (with path for curves/gradients); then align the remaining components.'}
+            'note':'Free meshes are an intermediate state. Split them into recognisable components and build regular parts with build_profile_part as detailed IFC solids where the scan supports a constant profile; keep a dense mesh only where the scan contradicts a regular form.'}
     experiment=result.get('experiment',result) if isinstance(result,dict) else {}
     if isinstance(experiment,dict) and 'ok' in experiment and experiment.get('id'):
         feedback['last_execution']={key:experiment.get(key) for key in ('id','ok','plugin','error','data_info') if key in experiment}

@@ -9,11 +9,8 @@ from .repository import trials
 
 
 def framework_plugin_ids():
-    try:
-        from ..section_stack import PLUGIN_ID
-        return {PLUGIN_ID}
-    except ImportError:
-        return set()
+    """Plugin IDs shipped with the framework (none at the moment); all others are agent-authored."""
+    return set()
 
 
 def _events(tracker):

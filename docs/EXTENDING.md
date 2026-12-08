@@ -1,78 +1,73 @@
-# Extending the framework: facades and an MCP bridge to Revit
+# Erweiterung: Fassaden und MCP-Anbindung an Revit
 
-This document is the starting point for the student project. It describes where the framework currently
-stands and where the two extensions plug in. It is a guide, not a fixed specification. Discuss the decisions
-with your supervisor.
+Dieses Dokument ist der Einstieg ins Projekt. Es ist ein Leitfaden, keine feste Spezifikation. Entscheidungen
+bitte mit der Betreuung abstimmen. Aufbau und Datenfluss des Codes: README, Abschnitt „Kurzeinweisung“.
 
-## Starting point
+## Ausgangslage
 
-- The agent is OpenAI Codex. It sees only the `scanbim_*` tools of the MCP server `scanbim/mcp_server.py`.
-  The tool list comes from the Studio (`/api/harness/catalog`, built from `CATALOG` in `scanbim/tools.py` plus the
-  plugin contract). **A new tool in the catalog automatically becomes a new MCP tool for Codex.**
-- The system instructions the agent receives on `scanbim_connect` come from `scanbim/harness_contract.py`
-  (`LAB_INSTRUCTIONS`, `INSTRUCTIONS`) and `scanbim/engineering_guidance.py` (`ENGINEERING_GUIDANCE`).
-  Both are currently written for bridges / civil structures.
-- The IFC export (`scanbim/ifc_export.py`, `scanbim/ifc_tools.py`) already supports `asset="building"`
-  (`IfcBuilding`, storeys) and the classes `IfcWall`, `IfcSlab`, `IfcRoof`, `IfcBeam`, `IfcDoor`, `IfcWindow`, ...
-  (see `ASSETS` and the class table in `ifc_export.py`).
-- Domain tools for bridges (`alignment*.py`, `bearings.py`, `deck_equipment.py`, `bridge_catalog.py`,
-  `section_stack.py`, `materials.py`) show how a domain tool is built: measure from the point cloud,
-  return numbers and point selections, build an IFC element, document the evidence.
+- Der Agent (Codex) sieht nur die `scanbim_*`-Werkzeuge. Sie kommen aus `CATALOG` in `scanbim/tools.py`.
+  **Ein neues Werkzeug im Katalog ist automatisch ein neues Werkzeug für Codex.**
+- Was der Agent grundsätzlich tun soll, steht in `scanbim/harness_contract.py` (allgemein) und
+  `scanbim/engineering_guidance.py` (fachlich). Beide sind derzeit allgemein gehalten, nicht fassadenspezifisch.
+- Der IFC-Export kann schon Gebäude (`asset="building"`, Geschosse) und Klassen wie `IfcWall`, `IfcSlab`,
+  `IfcWindow`, `IfcDoor`, `IfcRoof`, `IfcBeam`, `IfcRailing` (siehe `CLASSES` in `scanbim/ifc_export.py`).
+  Öffnungen in Wänden: Werkzeuge `find_openings` und `create_opening`.
+- Vorhandene allgemeine Werkzeuge: Ebenen (`detect_planes`), Cluster (`cluster_points`), PCA, Normalen,
+  Ausschnitte (`crop_points`), Schnitte (`section_profile`, `section_series`), Profilbauteile
+  (`build_profile_part`), eigene Plugins des Agenten (`create_plugin`, `run_plugin`).
 
-## 1. Facades
+## 1. Fassaden
 
-Suggested order:
+Vorschlag für die Reihenfolge:
 
-1. **Data.** Collect a few facade scans (TLS/MLS/UAV, ideally with known reference geometry or labels) and put them
-   into `datasets_incoming/<name>/` (template: `datasets_incoming/facade_example/`). Do not commit the point clouds.
-2. **Baseline run.** Run Codex with the unchanged framework on one facade (interactive or `Batch.bat`). Look at what
-   the agent does, which tools it lacks and where the IFC is wrong. Keep this run as the baseline for comparison.
-3. **Agent guidance.** Adapt `engineering_guidance.py` / `harness_contract.py` to facades (facade planes and
-   storeys, opening grid, window/door types, reveals, cornices, balconies, materials). Keep the open,
-   evidence-based style: describe goals and checks, do not prescribe a fixed pipeline.
-4. **Domain tools.** Add facade tools analogous to the bridge tools, e.g.
-   - facade plane(s) and storey lines (robust plane fitting, height histograms),
-   - opening detection (gaps or depth jumps in the facade plane, regular grid, reveal depth),
-   - window/door subdivision (frame, mullions/transoms) and `IfcWindow`/`IfcDoor` with `IfcOpeningElement`,
-   - projections (balconies, cornices, pilasters) as separate elements.
-   Register each tool in `CATALOG` (`scanbim/tools.py`), optionally with typed arguments in `native_parameters()`
-   (`scanbim/tool_contracts.py`), and write a test in `tests/`.
-5. **Catalog / semantics.** Optional: a facade component catalog analogous to `bridge_catalog.py`
-   (terms -> IFC class/PredefinedType, typical dimension ranges, relations).
-6. **Evaluation.** Use the existing evaluation (`scanbim/evaluation/`, `Evaluation.bat`): cloud-to-mesh distance,
-   and mIoU if per-point labels exist. Compare against the baseline from step 2.
+1. **Daten.** Einige Fassaden-Scans besorgen (TLS/MLS/UAV, am besten mit Referenzgeometrie oder Labels).
+   Außerhalb des Repositories ablegen oder in `datasets/` (wird von git ignoriert).
+2. **Erster Lauf.** Codex mit dem unveränderten Stand auf eine Fassade ansetzen (README, Schritt 5). Beobachten:
+   Was macht der Agent, welche Werkzeuge fehlen, wo ist das IFC falsch? Diesen Lauf als Vergleichsbasis behalten.
+3. **Fachliche Anleitung.** `engineering_guidance.py` um Fassadenwissen ergänzen: Fassadenebenen und Geschosse,
+   Öffnungsraster, Fenster- und Türtypen, Laibungen, Gesimse, Balkone, Materialien. Ziele und Prüfungen
+   beschreiben, keine feste Abfolge vorschreiben.
+4. **Fassaden-Werkzeuge** in einem eigenen Modul (z. B. `scanbim/facade.py`), zum Beispiel:
+   - Fassadenebene(n) und Geschosslinien (robuste Ebenenanpassung, Höhenhistogramme),
+   - Öffnungen finden (Lücken oder Tiefensprünge in der Fassadenebene, regelmäßiges Raster, Laibungstiefe),
+   - Fenster und Türen gliedern (Rahmen, Pfosten, Riegel) und als `IfcWindow`/`IfcDoor` mit `IfcOpeningElement` bauen,
+   - Vorsprünge (Balkone, Gesimse, Lisenen) als eigene Bauteile.
+   Registrieren wie in der README beschrieben (`CATALOG`, `_execute`, Test).
+5. **Auswertung.** Eine Bewertung gegen Referenzdaten aufbauen, z. B. Abstand Punktwolke ↔ IFC-Oberfläche oder
+   Fenster gefunden / verfehlt. Die Auswertung läuft getrennt vom Agenten; der Agent sieht keine Referenzdaten.
+   Die Auswertung aus dem Brückenprojekt liegt im ersten Commit (`scanbim/evaluation/`) und kann als Vorlage dienen.
 
-## 2. MCP bridge to Revit
+## 2. MCP-Anbindung an Revit
 
-Goal: the reconstructed components end up as native Revit elements (walls, windows, doors, ...), not only as IFC.
+Ziel: Die rekonstruierten Bauteile landen als echte Revit-Elemente (Wände, Fenster, Türen ...) in Revit, nicht nur als IFC.
 
-Constraints of the Revit API (important for the architecture):
+Was man über die Revit-API wissen muss:
 
-- The Revit API is .NET (C#) and runs **only inside the Revit process**, as an add-in.
-- Model changes are only allowed in a valid API context (e.g. via `IExternalEventHandler` / `ExternalEvent`) and
-  inside a `Transaction`. An external process cannot call the API directly.
+- Die Revit-API ist .NET (C#) und läuft **nur im Revit-Prozess** als Add-in.
+- Änderungen am Modell sind nur in einem gültigen API-Kontext erlaubt (z. B. über `ExternalEvent`) und nur in
+  einer `Transaction`. Ein externes Programm kann die API nicht direkt aufrufen.
 
-Possible architectures (to decide in the project):
+Mögliche Architekturen (im Projekt entscheiden):
 
-| Variant | Idea | Pro / con |
+| Variante | Idee | Vor- und Nachteile |
 |---|---|---|
-| A. IFC import | Revit opens/links the exported IFC | no code needed, but no native, editable families; baseline for comparison |
-| B. Revit add-in + MCP server | C# add-in hosts a small local server (HTTP/named pipe) and runs requests via `ExternalEvent`; an MCP server (Python, like `scanbim/mcp_server.py`) offers tools such as `revit_create_wall`, `revit_place_window`, `revit_query_types` and forwards them to the add-in | native elements, the agent can use Revit directly; more effort |
-| C. Converter | ScanBIM element list (JSON) -> add-in creates Revit elements in one batch | deterministic and testable; the agent does not see Revit |
+| A. IFC-Import | Revit öffnet oder verknüpft die exportierte IFC | kein Code nötig, aber keine echten, editierbaren Familien; gut als Vergleich |
+| B. Revit-Add-in + MCP-Server | C#-Add-in mit kleinem lokalem Server (HTTP/Named Pipe), führt Aufträge über `ExternalEvent` aus; ein MCP-Server (Python, wie `scanbim/mcp_server.py`) bietet Werkzeuge wie `revit_create_wall`, `revit_place_window`, `revit_list_types` an | echte Revit-Elemente, der Agent arbeitet direkt in Revit; mehr Aufwand |
+| C. Konverter | ScanBIM-Bauteilliste (JSON) → Add-in legt alle Revit-Elemente auf einmal an | reproduzierbar und gut testbar; der Agent sieht Revit nicht |
 
-Notes for variant B/C:
+Hinweise:
 
-- Put the Revit code into its own folder, e.g. `revit/` (C# solution, add-in manifest `.addin`) and, for the MCP
-  part, e.g. `revit_mcp/` (Python). Build outputs (`bin/`, `obj/`) and `.rvt` files are excluded in `.gitignore`.
-- Codex can use several MCP servers at the same time: register the Revit MCP server next to `scanbim` in
-  `~/.codex/config.toml`. For batch runs, `run_codex` in `scanbim/batch/runner.py` currently allows **only** the
-  `scanbim` server; a second server has to be enabled there explicitly (`-c mcp_servers.<name>...`).
-- Mapping: ScanBIM elements (`state["elements"]`, IFC class, profile/axis, openings) -> Revit categories, families and
-  types. Start with walls and rectangular openings / windows, then extend.
-- Check existing open-source Revit MCP projects before building everything yourself.
+- Revit-Code in eigene Ordner, z. B. `revit/` (C#-Projekt, `.addin`-Manifest) und `revit_mcp/` (Python).
+  `bin/`, `obj/` und `.rvt`-Dateien sind schon in `.gitignore`.
+- Codex kann mehrere MCP-Server gleichzeitig nutzen: den Revit-Server zusätzlich zu `scanbim` in
+  `%USERPROFILE%\.codex\config.toml` eintragen. Der Hintergrundlauf (`scanbim/codex_headless.py`) erlaubt derzeit
+  **nur** `scanbim`; ein zweiter Server muss dort in `command()` freigeschaltet werden.
+- Abbildung: ScanBIM-Bauteile (`scene.state["elements"]`: IFC-Klasse, Profil/Achse, Öffnungen) → Revit-Kategorien,
+  Familien und Typen. Mit Wänden und rechteckigen Öffnungen/Fenstern anfangen, dann erweitern.
+- Vorher nach bestehenden Open-Source-Projekten für Revit und MCP suchen.
 
-## Working with git
+## Arbeiten mit Git
 
-- Work on branches (`feature/facade-openings`, `feature/revit-mcp`, ...) and merge via merge requests.
-- Never commit: `data/`, point clouds, `.venv/`, API keys, Revit models. These are already in `.gitignore`.
-- Run the tests before every merge: `.\.venv\Scripts\python.exe -m pytest -q`.
+- Auf Branches arbeiten (`feature/fassade-oeffnungen`, `feature/revit-mcp`, ...) und per Merge Request zusammenführen.
+- Nie committen: `data/`, Punktwolken, `.venv/`, API-Schlüssel, Revit-Modelle (steht in `.gitignore`).
+- Vor jedem Merge die Tests laufen lassen: `.\.venv\Scripts\python.exe -m pytest -q`.

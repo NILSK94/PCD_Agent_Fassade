@@ -65,7 +65,7 @@ def prepare_runs(store, source, configs):
 
 
 def prompt_for(scene_id, max_steps=None):
-    """The task text to paste into DSH (identical across configurations)."""
+    """The task text to paste into Codex (identical across configurations)."""
     return (f"Connect with scanbim_connect(scene_id=\"{scene_id}\""
             + (f", max_steps={max_steps}" if max_steps else "") + ") and reconstruct the structure as IFC.")
 

@@ -9,7 +9,7 @@ from .research import hooks as research
 
 
 # External harnesses that may own a scene. All use the same tool contract (catalog + /harness/action).
-# Further adapters (e.g. another MCP client) are added here and in mcp_server.py / batch/runner.py.
+# Further adapters (e.g. another MCP client) are added here, in mcp_server.py (--harness) and codex_headless.py.
 HARNESSES = {"codex": "OpenAI Codex"}
 
 
@@ -17,7 +17,7 @@ def _external(agent):
     return agent.get("harness") in HARNESSES
 
 
-def begin(scene, max_steps=None, session=None, harness="codex", batch_id=None):
+def begin(scene, max_steps=None, session=None, harness="codex"):
     require_current_runtime()
     session = session or {}
     if harness not in HARNESSES:
@@ -26,9 +26,6 @@ def begin(scene, max_steps=None, session=None, harness="codex", batch_id=None):
         raise ValueError("Step budget: 1 to 180, or none (the agent ends the run with finish).")
     with scene.lock:
         agent = scene.state["agent"]
-        if batch_id and agent.get("batch_id") == batch_id and agent.get("harness") == harness and agent["status"] in ("running", "paused"):
-            return _connection(scene, agent["external_run_id"], research.ablation.instructions(
-                research.effective_config(scene), INSTRUCTIONS), agent["max_steps"])
         if agent["status"] in ("running", "paused"):
             raise ValueError("An agent is already working on this scene.")
         scene.stop.clear(); scene.pause.clear()
@@ -41,9 +38,6 @@ def begin(scene, max_steps=None, session=None, harness="codex", batch_id=None):
         scene.state["agent"] = {"status": "running", "mode": "mcp", "harness": harness,
                                 "external_run_id": run_id, "research_run_id": run_id, "step": 0, "max_steps": max_steps,
                                 "message": f"{HARNESSES[harness]} connected to ScanBIM."}
-        if batch_id:
-            scene.state["agent"]["batch_id"] = batch_id
-            scene.state["agent"]["model"] = session.get("model")
         scene.event("agent_start", {"harness": harness, "max_steps": max_steps}, {"started": True}, actor="system")
         return _connection(scene, run_id, instructions, max_steps)
 
@@ -53,37 +47,6 @@ def _connection(scene, run_id, instructions, max_steps):
     return {"run_id": run_id, "scene_id": scene.state["id"], "instructions": instructions,
             "context": json.loads(tc.scene_context(scene, remaining)), "plugins": plugins.runtime_manifests(scene),
             "plugin_review":plugins.startup_context(scene)}
-
-
-def batch_state(scene, batch_id, phase, tools, retry_at=None, summary=None, report=None):
-    with scene.lock:
-        agent = scene.state["agent"]
-        if agent.get("batch_id") != batch_id:
-            return {}
-        run_id = agent["external_run_id"]
-        active = agent["status"] in ("running", "paused") and not scene.stop.is_set()
-        completion = agent.get("batch_completion") or {}
-        if phase == "report" and report:
-            tracker = research.tracker_for(scene)
-            if tracker:
-                tracker.report_harness_attempt(report)
-                scene.event("batch_attempt", {"attempt": report.get("attempt")},
-                            {"model": report.get("model"), "exit_code": report.get("exit_code")}, actor="system")
-        elif phase == "end" and active:
-            end(scene, run_id, tools, summary or "Batch harness exited.")
-        elif active and phase in ("waiting", "resuming"):
-            tracker = research.tracker_for(scene)
-            if phase == "waiting" and agent.get("quota_wait_since") is None:
-                agent["quota_wait_since"] = time.monotonic()
-            elif phase == "resuming" and agent.get("quota_wait_since") is not None:
-                if tracker:
-                    tracker.started_mono += time.monotonic() - agent["quota_wait_since"]
-                agent.pop("quota_wait_since")
-            agent["quota_retry_at"] = retry_at if phase == "waiting" else None
-            scene.event(f"batch_{phase}", {}, {"retry_at": retry_at}, actor="system")
-        return {"run_id": run_id, "status": agent["status"], "completion": completion.get("status"),
-                "summary": completion.get("summary"), "model": agent.get("model"),
-                "restart": agent.get("message", "").startswith("Server restarted;")}
 
 
 def _check(scene, run_id):
@@ -146,15 +109,9 @@ def execute(scene, run_id, name, arguments, rationale, runner, correlation=None)
     tc.remember_result(scene, name, arguments, result, content[0]["text"])
     if name == "request_view" and isinstance(result, dict) and "file" in result:
         content.extend(image_blocks(scene, result))
-    elif name in ("section_stack", "detect_deck_equipment") and isinstance(result, dict) and result.get("image"):
-        content.extend(image_blocks(scene, result["image"]))
     if name == "finish" and result.get("finished"):
         with scene.lock:
-            if scene.state["agent"].get("batch_id"):
-                scene.state["agent"]["batch_completion"] = scene.state["completion"].copy()
-                scene.save()
-            else:
-                end(scene, run_id, runner.registry, result.get("summary", "Reconstruction finished."))
+            end(scene, run_id, runner.registry, result.get("summary", "Reconstruction finished."))
     return {"result":json.loads(content[0]["text"]),"content": content, "pluginManifests": plugins.runtime_manifests(scene),
             "ended": bool(name == "finish" and result.get("finished")),
             "isError": bool(isinstance(result, dict) and (result.get("ok") is False or result.get("error")))}

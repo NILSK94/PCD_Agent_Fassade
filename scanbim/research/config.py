@@ -17,7 +17,7 @@ TOOL_DEVELOPMENT_TOOLS = ("create_plugin", "import_plugin", "define_tool", "run_
 # Tools whose purpose is numerical geometric fit feedback on the reconstruction.
 FIT_FEEDBACK_TOOLS = ("inspect_fit", "validate", "evaluate_method")
 # Result keys carrying numerical fit feedback inside build tools.
-FIT_RESULT_KEYS = {"build_and_check_part": ["fit"], "build_profile_part": ["fit"], "build_deck_equipment": ["fit"],
+FIT_RESULT_KEYS = {"build_and_check_part": ["fit"], "build_profile_part": ["fit"],
                    "inspect_scene": ["fit_reports", "quality"]}
 # Views that show the reconstructed IFC model (visual reconstruction feedback).
 IFC_VIEW_MODES = ["ifc", "overlay", "comparison"]
@@ -28,7 +28,7 @@ DEFAULTS = {
     "description": "",
     "dataset_id": None,             # defaults to the scene name
     "repetition": None,
-    "scenario": None,               # e.g. bridge type label for transfer studies
+    "scenario": None,               # e.g. facade type label for transfer studies
     "budget": {
         "max_steps": None,          # None: keep the harness/start value
         "max_runtime_s": None,
@@ -153,7 +153,6 @@ def normalize_config(config=None):
         disabled.update(FIT_FEEDBACK_TOOLS)
         for tool, keys in FIT_RESULT_KEYS.items():
             withheld[tool] = sorted(set(withheld.get(tool, [])) | set(keys))
-        refused.setdefault("section_stack", {}).update({"element_id": "*", "profile": "*"})
     if not ablation["visual_reconstruction_feedback"]:
         modes = refused.setdefault("request_view", {}).get("mode", [])
         refused["request_view"]["mode"] = sorted(set(modes if isinstance(modes, list) else []) | set(IFC_VIEW_MODES))

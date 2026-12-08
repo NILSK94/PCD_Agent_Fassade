@@ -6,7 +6,7 @@ u = unit(up x axis), v = axis x u. The profile is kept exactly as supplied; no
 simplification to boxes or standard sections happens here.
 
 Straight components are exported as IfcExtrudedAreaSolid. Curved or graded components follow
-a measured 3D reference path (e.g. from derive_alignment): the identical profile is swept
+a measured 3D reference path: the identical profile is swept
 along every path segment with mitred joints (bisector planes), so the body follows the
 horizontal curve and the gradient instead of a straight chord. The sweep is the exact union
 of the mitred segment prisms and is exported as a closed IfcTriangulatedFaceSet with the
@@ -72,7 +72,7 @@ def extrude_profile(polygon, origin, axis, u, v, length):
 def simplify_path(path, tolerance):
     """Douglas-Peucker in 3D: drop axis vertices whose removal moves the polyline < tolerance.
 
-    A measured alignment is sampled densely (about one vertex per metre); for gentle curves
+    A measured path is sampled densely (about one vertex per metre); for gentle curves
     most vertices add no geometric information but multiply the body size (R=800 m: a 3.6 m
     chord deviates 2 mm from the arc).
     """

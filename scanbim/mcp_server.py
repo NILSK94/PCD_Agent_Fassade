@@ -2,7 +2,7 @@
 
 The tool list comes from ``/api/harness/catalog``, every call goes through ``/api/scenes/{sid}/harness/action``, and a run starts with
 ``scanbim_connect`` and ends with ``finish`` / ``scanbim_disconnect``. The harness name is recorded with the run
-so the Evaluation Monitor can compare agents. One server process serves one agent session.
+so runs of different agents stay comparable. One server process serves one agent session.
 
     python -m scanbim.mcp_server [--harness codex] [--studio http://127.0.0.1:8766] [--model NAME]
 """
@@ -55,9 +55,9 @@ def _schema(spec):
 
 
 class Server:
-    def __init__(self, studio, harness, model=None, batch_id=None, batch_scene=None):
+    def __init__(self, studio, harness, model=None, scene=None):
         self.studio, self.harness, self.model = studio, harness, model
-        self.batch_id, self.batch_scene = batch_id, batch_scene
+        self.scene = scene  # optional: restrict this session to one scene (headless runs)
         self.connection = None
         self.out_lock = threading.Lock()
         self.catalog = None
@@ -110,14 +110,14 @@ class Server:
         if name == "scanbim_list_scenes":
             return {"scenes": self.studio.call("/api/scenes")}
         if name == "scanbim_connect":
-            if self.batch_scene and args["scene_id"] != self.batch_scene:
-                raise RuntimeError("This batch agent is assigned to a single scene.")
+            if self.scene and args["scene_id"] != self.scene:
+                raise RuntimeError(f"This session is assigned to scene {self.scene}.")
             if self.connection:
                 raise RuntimeError("Disconnect the current scene first.")
             value = self.studio.call(f"/api/scenes/{args['scene_id']}/harness/start", {
                 "max_steps": int(args["max_steps"]) if args.get("max_steps") else None, "harness": self.harness,
                 "provider": self.harness, "model": self.model,
-                "model_source": "configuration" if self.model else None, "batch_id": self.batch_id})
+                "model_source": "configuration" if self.model else None})
             self.connection = {"scene_id": value["scene_id"], "run_id": value["run_id"]}
             return value
         if name == "scanbim_disconnect":
@@ -145,8 +145,6 @@ class Server:
         if not self.connection:
             return {"ended": True}
         c, self.connection = self.connection, None
-        if self.batch_id:
-            return {"ended": True}
         try:
             return self.studio.call(f"/api/scenes/{c['scene_id']}/harness/end", {"run_id": c["run_id"], "summary": summary}, timeout=60)
         except RuntimeError as error:
@@ -200,8 +198,7 @@ class Server:
                 continue
             for m in msg if isinstance(msg, list) else [msg]:
                 self.handle(m)
-        if not self.batch_id:
-            self.disconnect(f"{self.harness} session ended.")
+        self.disconnect(f"{self.harness} session ended.")
 
 
 def main(argv=None):
@@ -212,8 +209,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdin.reconfigure(encoding="utf-8")
-    Server(Studio(args.studio), args.harness, args.model,
-           os.environ.get("SCANBIM_BATCH_ID"), os.environ.get("SCANBIM_BATCH_SCENE")).serve()
+    Server(Studio(args.studio), args.harness, args.model, os.environ.get("SCANBIM_SCENE")).serve()
 
 
 if __name__ == "__main__":

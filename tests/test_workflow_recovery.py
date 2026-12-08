@@ -24,7 +24,7 @@ class WorkflowRecoveryTests(unittest.TestCase):
         self.sid=self.scene.state['id'];self.tools=ToolRegistry()
         self.routes={r.path:r.endpoint for r in self.app.routes if hasattr(r,'endpoint')}
 
-    def test_gpt_and_deepseek_share_tool_feedback_including_recoverable_errors(self):
+    def test_agents_share_tool_feedback_including_recoverable_errors(self):
         from scanbim.agents import AgentRunner
         direct=self.app.state.store.create(self.scene.points.copy(),self.scene.colors.copy(),'Direct V2','source')
         direct.state['agent'].update(status='running',step=0,max_steps=10,bim=True)

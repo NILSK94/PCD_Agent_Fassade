@@ -1,4 +1,4 @@
-"""Prepare tracked experiments by hand (Batch.bat does this automatically for datasets_incoming).
+"""Prepare tracked experiments by hand (scripts/experiment.py).
 
     python scripts/experiment.py arm     --scene <scene_id> --config config.yaml
     python scripts/experiment.py prepare --source-scene <scene_id> --config config.yaml [--configurations A0,A1] [--repetitions 3]

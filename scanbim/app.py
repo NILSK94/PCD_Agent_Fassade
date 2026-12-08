@@ -53,14 +53,6 @@ class HarnessStart(StartAgent):
     model_source:Literal["configuration"]|None=None
     session_id:str|None=Field(default=None,max_length=200)
     context_window:int|None=None
-    batch_id:str|None=Field(default=None,min_length=32,max_length=32)
-
-class HarnessBatch(BaseModel):
-    batch_id:str=Field(min_length=32,max_length=32)
-    phase:Literal["status","waiting","resuming","end","report"]="status"
-    retry_at:float|None=None
-    summary:str|None=None
-    report:dict|None=None
 
 class ResearchUsage(BaseModel):
     run_id:str
@@ -151,7 +143,7 @@ def create_app(data_dir=None):
     def config():
         # OpenAI Codex (CLI, via the ScanBIM MCP server) is the only agent runtime; model and sign-in live in Codex.
         return {**runtime_status(),"harness_mode":"mcp","harness":{"name":"codex","url":None},
-                "monitor_url":"http://127.0.0.1:8770","max_file_bytes":MAX_FILE_BYTES,"preview_limit":200000,
+                "max_file_bytes":MAX_FILE_BYTES,"preview_limit":200000,
                 "sandbox":docker_status(),"tools":CATALOG}
 
     @app.get("/api/scenes")
@@ -239,19 +231,13 @@ def create_app(data_dir=None):
 
     @app.get("/api/harness/catalog")
     def harness_catalog():
-        return {"tools":CATALOG,"instructions":external_harness.INSTRUCTIONS,"parameters":native_parameters(),
-                "batch_quota_resume":True,**runtime_status()}
+        return {"tools":CATALOG,"instructions":external_harness.INSTRUCTIONS,"parameters":native_parameters(),**runtime_status()}
 
     @app.post("/api/scenes/{sid}/harness/start")
     def external_start(sid, options:HarnessStart):
         return external_harness.begin(scene(sid), options.max_steps,
             session={k:getattr(options,k,None) for k in ("provider","model","model_source","session_id","context_window")},
-            harness=getattr(options,"harness","codex"), batch_id=getattr(options,"batch_id",None))
-
-    @app.post("/api/scenes/{sid}/harness/batch")
-    def external_batch(sid, options:HarnessBatch):
-        return external_harness.batch_state(scene(sid),options.batch_id,options.phase,tools,
-                                            options.retry_at,options.summary,options.report)
+            harness=getattr(options,"harness","codex"))
 
     @app.post("/api/scenes/{sid}/harness/action")
     def external_action(sid, options:HarnessAction):

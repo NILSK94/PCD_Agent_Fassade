@@ -180,33 +180,6 @@ class ExternalHarnessTests(unittest.TestCase):
             self.assertGreater(png.width, 1)
             png.verify()
 
-    def test_batch_reconnect_preserves_research_run_and_steps(self):
-        from scanbim.app import HarnessBatch, HarnessStart, ResearchUsage
-        start = self.routes['/api/scenes/{sid}/harness/start']
-        phase = self.routes['/api/scenes/{sid}/harness/batch']
-        usage = self.routes['/api/scenes/{sid}/research/llm']
-        opts = HarnessStart(harness='codex', model='configured-model', batch_id='a'*32)
-        run = start(self.sid, opts)['run_id']
-        self.action(run)
-        phase(self.sid, HarnessBatch(batch_id=opts.batch_id, phase='waiting', retry_at=2000000000))
-        with self.assertRaises(ValueError):
-            start(self.sid, HarnessStart(harness='codex', batch_id='b'*32))
-        phase(self.sid, HarnessBatch(batch_id=opts.batch_id, phase='resuming'))
-        self.assertEqual(start(self.sid, opts)['run_id'], run)
-        scene = self.app.state.store.get(self.sid)
-        self.assertEqual(scene.state['agent']['step'], 1)
-        self.assertTrue(self.action(run, 'finish', {'status':'partial', 'summary':'Finished'})['ended'])
-        self.assertEqual(phase(self.sid, HarnessBatch(batch_id=opts.batch_id))['completion'], 'partial')
-        self.assertTrue(usage(self.sid, ResearchUsage(run_id=run, provider='codex',
-            model='configured-model', model_source='configuration', usage={'inputTokens':100}))['recorded'])
-        phase(self.sid, HarnessBatch(batch_id=opts.batch_id, phase='report',
-                                    report={'attempt':1, 'model':'configured-model', 'model_source':'configuration'}))
-        self.assertEqual(phase(self.sid, HarnessBatch(batch_id=opts.batch_id, phase='end'))['status'], 'partial')
-        from scanbim.science.bundle import load_scene_runs
-        bundle, = load_scene_runs(scene.folder)
-        self.assertEqual(bundle.run_info['harness_attempts'][0]['model'], 'configured-model')
-        self.assertFalse(usage(self.sid, ResearchUsage(run_id=run, usage={'inputTokens':100}))['recorded'])
-
     def test_stale_owner_and_stop(self):
         run=self.start()['run_id']
         with self.assertRaises(ValueError):self.action('stale')

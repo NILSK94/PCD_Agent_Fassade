@@ -39,32 +39,6 @@ def analysis_overlays(scene, tool, result):
             corners=np.array([[x,y,z] for x in (lo[0],hi[0]) for y in (lo[1],hi[1]) for z in (lo[2],hi[2])])
         edges=[(i,i^(1<<axis)) for i in range(8) for axis in range(3) if not i&(1<<axis)]
         add('lines',corners[np.array(edges).ravel()],COLORS[1],'Source crop bounds')
-    elif tool=='derive_alignment':
-        path=np.asarray(result['path'])
-        add('lines',np.stack([path[:-1],path[1:]],axis=1).reshape(-1,3),COLORS[0],'Measured axis / gradient')
-        add('lines',path[[0,-1]],COLORS[2],'Straight chord (comparison)')
-    elif tool=='fit_alignment_elements':
-        path=np.asarray(result['path'])
-        add('lines',np.stack([path[:-1],path[1:]],axis=1).reshape(-1,3),COLORS[0],'Fitted design-element axis')
-        ticks=[]
-        for e in result['lageplan']['elemente']:
-            for key in ('start_xy','ende_xy'):
-                xy=np.asarray(e[key]);i=int(np.argmin(np.linalg.norm(path[:,:2]-xy,axis=1)))
-                ticks+=[[xy[0],xy[1],path[i,2]-.5],[xy[0],xy[1],path[i,2]+.5]]
-        if ticks:add('lines',ticks,COLORS[2],'Element boundaries (BA/BE)')
-    elif tool=='detect_bearings':
-        for i,item in enumerate(result.get('lager',[])[:12]):
-            a,b=np.asarray(item['unterkante_xyz']),np.asarray(item['oberkante_xyz'])
-            add('lines',np.stack([a,b])[None].reshape(-1,3),COLORS[i%len(COLORS)],f"{item['id']} {item['typ_hinweis']}")
-    elif tool=='detect_deck_equipment':
-        for i,lane in enumerate(result.get('objekte_laengs',[])[:10]):
-            line=np.asarray(lane['linie_xyz'])
-            if len(line)>1:add('lines',np.stack([line[:-1],line[1:]],axis=1).reshape(-1,3),COLORS[i%len(COLORS)],f"{lane['id']} {lane['klasse']}")
-            anchors=np.asarray(lane['verankerungen_xyz'])
-            if len(anchors):add('lines',np.stack([anchors,anchors+[0,0,lane['hoehe_m']]],axis=1).reshape(-1,3),COLORS[i%len(COLORS)],f"{lane['id']} Pfosten/Verankerungen")
-    elif tool=='section_stack':
-        for i,overlay in enumerate(result.get('overlays',[])[:12]):
-            add('lines',np.asarray(overlay['vertices']),COLORS[i%len(COLORS)],overlay['label'])
     elif tool=='section_series':
         path=np.asarray(result['path'])
         add('lines',np.stack([path[:-1],path[1:]],axis=1).reshape(-1,3),COLORS[0],'Reference axis / gradient hypothesis')

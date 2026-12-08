@@ -1,6 +1,6 @@
 param([switch]$CheckOnly, [switch]$FunctionsOnly)
 
-# Starts the ScanBIM point cloud lab (Studio, port 8766) and the Evaluation Monitor (port 8770).
+# Starts the ScanBIM point cloud lab (Studio, port 8766).
 # The agent itself is OpenAI Codex, connected through the ScanBIM MCP server (scanbim/mcp_server.py);
 # Codex is started separately (see README, section "Codex").
 
@@ -107,7 +107,6 @@ New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
 $script:bootLog = Join-Path (Join-Path $logRoot 'studio') ('start-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 $lock = $null
 $studio = $null
-$monitor = $null
 $python = Join-Path $projectRoot '.venv\Scripts\python.exe'
 try {
     try {
@@ -145,26 +144,16 @@ try {
     Write-Status 'Starting point cloud lab ...'
     $studio = Start-Process -FilePath $python -ArgumentList $studioArgs -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $studioOut -RedirectStandardError $studioErr
     if (-not (Wait-Service ($studioUrl + '/api/config') $studio 90)) { throw "Lab start failed. Details: $studioErr" }
-    # Independent evaluation monitor: separate low-priority process, read-only; a failure never stops the lab.
-    $monitorOut = Join-Path $logRoot 'monitor.out.log'
-    $monitorErr = Join-Path $logRoot 'monitor.err.log'
-    try {
-        if (Get-NetTCPConnection -State Listen -LocalPort 8770 -ErrorAction SilentlyContinue) {
-            throw 'port 8770 is already in use (an Evaluation Monitor from an earlier start is still running; close it or reuse it)'
-        }
-        $monitor = Start-Process -FilePath $python -ArgumentList '-m scanbim.monitor --no-browser --port 8770' -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $monitorOut -RedirectStandardError $monitorErr
-        Write-Status 'Evaluation Monitor: http://127.0.0.1:8770 (separate process)'
-    } catch { Write-Status ('Evaluation Monitor not started: ' + $_.Exception.Message) }
     Write-Status "Ready. Lab: $studioUrl | Logs: $logRoot"
-    Write-Status "Agent: start Codex with the ScanBIM MCP server (README, section Codex) and paste the task from 'Start investigation'."
+    Write-Status "Agent: start Codex in an empty folder and paste the task from 'Start investigation' (see README)."
     Write-Status 'Keep this window open. Ctrl+C stops the lab.'
     Start-Process $studioUrl
     $studioRestarts = 0
     while ($true) {
         Start-Sleep -Seconds 1
         if ($studio.HasExited) {
-            # An unexpected exit (e.g. a native crash in a geometry library) must not end a running batch: restart the
-            # lab; scenes are restored from disk and Batch.bat reconnects and resumes its runs on its own.
+            # An unexpected exit (e.g. a native crash in a geometry library) must not end a running agent session: restart the
+            # lab; scenes are restored from disk.
             $studioRestarts += 1
             if ($studioRestarts -gt 20) { throw "Point cloud lab exited 20 times. Details: $studioErr" }
             $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -180,7 +169,7 @@ try {
     Write-Status 'After fixing the problem, run the same Start.bat again. Do not open other starters in parallel.'
     exit 1
 } finally {
-    foreach ($process in @($studio,$monitor)) {
+    foreach ($process in @($studio)) {
         if ($process -and -not $process.HasExited) { Stop-Process -InputObject $process -ErrorAction SilentlyContinue }
     }
     if ($lock) { $lock.Dispose() }

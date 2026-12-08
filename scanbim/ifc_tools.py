@@ -49,7 +49,7 @@ def configure_model(scene, config):
     if "schema" not in config and asset not in ("building", "site"):
         schema = "IFC4X3_ADD2"
     if schema not in ("IFC4", "IFC4X3_ADD2") or (ASSETS[asset] and not declaration(schema, ASSETS[asset])):
-        raise ValueError("The IFC version does not support the selected asset type. Infrastructure such as asset='bridge' requires schema='IFC4X3_ADD2' (alias IFC4X3).")
+        raise ValueError("The IFC version does not support the selected asset type. Infrastructure assets (bridge, road, railway, facility) require schema='IFC4X3_ADD2' (alias IFC4X3).")
     updated["schema"] = schema
     if updated.get("asset_type") and (not ASSETS[asset] or
             updated["asset_type"] not in predefined_values(schema, ASSETS[asset])):
@@ -125,7 +125,7 @@ def ifc_capabilities(scene, asset=None, schema=None):
             'part_class':PART_CLASSES.get(asset),'part_types':sorted(predefined_values(schema,PART_CLASSES[asset]))
                 if asset in PART_CLASSES and declaration(schema,PART_CLASSES[asset]) else [],
             'part_usages':['REGION','LATERAL','LONGITUDINAL','VERTICAL','NOTDEFINED'],
-            'minimal_bridge_config':{'asset':'bridge','schema':'IFC4X3_ADD2','asset_name':'Measured asset'},
+            'minimal_building_config':{'asset':'building','schema':'IFC4','asset_name':'Measured building','levels':[{'id':'eg','name':'Ground floor','elevation':0.0}]},
             'note':'Values read from the installed IFC schema. A rejected argument is not evidence that the schema lacks infrastructure support. Omit optional asset_type when its value is unknown.'}
 
 
@@ -140,14 +140,8 @@ def predefined_values(schema, ifc_class):
 
 
 def set_metadata(scene, element, changes):
-    if set(changes) - {"class", "predefined_type", "type_name", "material", "layers", "level", "part", "fills", "bounds", "objektkatalog"}:
+    if set(changes) - {"class", "predefined_type", "type_name", "material", "layers", "level", "part", "fills", "bounds"}:
         raise ValueError("Unknown IFC element property.")
-    if changes.get("objektkatalog") is not None:
-        from . import objektkatalog
-        ids = changes["objektkatalog"]
-        if not (isinstance(ids, list) and len(ids) == 3 and objektkatalog.valid(ids)):
-            raise ValueError("objektkatalog: [_IDEbene1, _IDEbene2, _IDEbene3] from the Objektkatalog Ingenieurbau "
-                             "(bridge_catalog components:[term] lists valid designations).")
     meta = copy.deepcopy(element.get("ifc", {}))
     meta.update(changes)
     meta = {key: value for key, value in meta.items() if value is not None}

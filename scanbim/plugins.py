@@ -1,4 +1,4 @@
-"""Versioned model-authored Python plugins with portable Cordis entry points."""
+"""Versioned model-authored Python plugins (code runs in the Docker sandbox)."""
 from __future__ import annotations
 import ast
 import copy
@@ -144,8 +144,6 @@ def set_enabled(scene, plugin_id, enabled, version=None):
 
 
 def startup_context(scene):
-    from .section_stack import ensure_plugin  # built-in method shipped as an editable plugin
-    ensure_plugin(scene)
     return {"catalog":list_plugins(scene,limit=12),
             "task":"Inspect the point cloud and infer the asset type and geometry. Review existing plugin assumptions with read_plugin; search further with list_plugins when this catalog is incomplete. Record your suitability decision, activate useful versions for this scene and use them. Adapt or develop plugins when needed.",
             "selection":"The model chooses suitability; there is no hard-coded building-type filter or human approval step.",

@@ -45,10 +45,11 @@ obj/
 *.rfa
 *.0001.rvt
 
-# Third-party reference material (IFC sample models, catalogue PDFs)
-IFC_Muster_Objektkataloge/
-
-# Batch input clouds (large, licensed data); keep instructions and settings.
-/datasets_incoming/*/*
-!/datasets_incoming/*/README.md
-!/datasets_incoming/*/batch.yaml
+# Point clouds and reference models (large, often licensed data): keep them outside git
+/datasets/
+*.ply
+*.las
+*.laz
+*.e57
+*.pcd
+*.pts

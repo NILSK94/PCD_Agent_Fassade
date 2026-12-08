@@ -64,7 +64,7 @@ class Scene:
     @property
     def events(self):
         """All journal events, read from disk (equal consecutive snapshots share one object)."""
-        from .science.bundle import read_journal
+        from .journal import read_journal
         with self.lock:
             return read_journal(self._journal)
 

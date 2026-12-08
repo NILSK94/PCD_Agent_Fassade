@@ -1,6 +1,6 @@
 """Run tracker: research event log, LLM usage, component history, snapshots, termination.
 
-Every agent run (internal loop, Pi harness, DeepSeek Harness) gets one RunTracker.
+Every agent run (Codex via MCP, or the reference demo) gets one RunTracker.
 It is fed from the existing journal (``Scene.event``), from LLM usage reports and
 from run start/end hooks. It writes only below ``<data>/research/runs/<run_id>``,
 outside every location the agent's tools can read.
