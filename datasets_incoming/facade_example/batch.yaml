@@ -1,0 +1,19 @@
+# Template for a facade batch study. Put point clouds (.ply, .las, .laz, .pcd, .xyz, .npy, ...) next to this file
+# (subfolders such as train/ or val/ are included), start Start.bat, then run:  Batch.bat datasets_incoming\facade_example
+# The point clouds themselves are not committed (see .gitignore); only batch.yaml and README.md are.
+experiment_id: facade_example
+# Agent: codex (OpenAI Codex CLI, your ChatGPT login) through the ScanBIM MCP server. It is the only adapter so far.
+harnesses: [codex]
+parallel: false
+models: {codex: null}             # null = the model from your Codex config (~/.codex/config.toml)
+configurations: [A0_full_agent]
+repetitions: 1
+max_steps: null                   # no step budget: the agent works through its own plan and ends with finish
+max_runtime_s: null               # no runtime budget
+safety_timeout_h: 24              # watchdog only: stops a harness process that hangs longer than this
+# sequential: one tool repository that grows from scan to scan (learning curve); isolated: every run starts fresh.
+tool_repository: {mode: sequential, seed: builtin}
+unit: m
+approval_policy: never            # headless runs have no approval dialog
+label_field: null                 # per-point labels (if any) are stripped before the agent sees the cloud
+keep_prepared_cloud: false

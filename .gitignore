@@ -1,0 +1,54 @@
+# Python environment and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.pyc
+
+# Runtime data: scenes, logs, research runs, results (never commit; can be many GB)
+/data/
+!scanbim/data/
+
+# Secrets and private settings
+.env
+.env.*
+*.local.toml
+settings.toml
+private/
+secrets/
+
+# Generated experiments and media; retain the Docker runtime sources.
+/sandbox/*
+!/sandbox/Dockerfile
+!/sandbox/worker.py
+
+# Development and build output.
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.log
+*.tmp
+*.zip
+.DS_Store
+Thumbs.db
+node_modules/
+
+# Revit / .NET (MCP bridge to Revit): build output, user files, local models
+bin/
+obj/
+.vs/
+*.user
+*.rvt
+*.rfa
+*.0001.rvt
+
+# Third-party reference material (IFC sample models, catalogue PDFs)
+IFC_Muster_Objektkataloge/
+
+# Batch input clouds (large, licensed data); keep instructions and settings.
+/datasets_incoming/*/*
+!/datasets_incoming/*/README.md
+!/datasets_incoming/*/batch.yaml

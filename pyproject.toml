@@ -1,0 +1,9 @@
+[project]
+name = "scanbim-studio"
+version = "0.5.0"
+description = "Local Scan-to-IFC reconstruction lab for an autonomous multimodal agent (OpenAI Codex via MCP), with experiment tracking and independent evaluation"
+requires-python = ">=3.12,<3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
